@@ -1,0 +1,6 @@
+{
+  "name": "Apex Atelier 3D",
+  "description": "48 standard glTF 2.0 (.glb) 3D vehicle models ready for download, GitHub export, and 3D inspection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

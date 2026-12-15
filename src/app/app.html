@@ -1,0 +1,402 @@
+<div
+  #canvasMount
+  class="fixed inset-0 z-0 select-none bg-[#0b0d13]"
+  data-testid="canvas-mount"
+></div>
+
+<input
+  #glbFileInput
+  type="file"
+  accept=".glb,.gltf"
+  class="hidden"
+  aria-label="Preview external GLB vehicle file"
+  (change)="onGlbFileSelected($event)"
+/>
+
+<div
+  class="fixed inset-0 z-10 pointer-events-none select-none overflow-hidden text-zinc-100"
+>
+  @if (contextLost()) {
+    <div
+      class="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090b10]/95 p-6"
+    >
+      <div
+        class="max-w-md rounded-xl border border-amber-500/30 bg-[#121622] p-6 text-center"
+      >
+        <mat-icon class="mb-2 text-amber-400">warning</mat-icon>
+        <h2 class="font-display text-xl font-bold text-white">
+          3D Viewport Context Interrupted
+        </h2>
+        <p class="mt-2 text-sm text-zinc-400">
+          Graphics context is recovering automatically.
+        </p>
+      </div>
+    </div>
+  }
+
+  @if (isDraggingFile()) {
+    <div
+      class="fixed inset-4 z-40 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-amber-400 bg-[#0b0e15]/90"
+    >
+      <mat-icon class="mb-2 text-4xl text-amber-400">upload_file</mat-icon>
+      <p class="font-display text-2xl font-bold text-white">
+        Drop .GLB or .GLTF Vehicle Model
+      </p>
+      <p class="mt-1 text-sm text-zinc-400">
+        Inspect on the 3D showroom turntable
+      </p>
+    </div>
+  }
+
+  <div class="flex h-full w-full flex-col justify-between p-3 sm:p-5">
+    <!-- ================= TOP .GLB HEADER BAR ================= -->
+    <header
+      class="pointer-events-auto flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0c0f17]/94 px-3.5 py-2.5 shadow-md sm:px-4"
+    >
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <span
+            class="font-display text-xs font-bold uppercase tracking-widest text-amber-400"
+          >
+            48 VEHICLE .GLB FILES
+          </span>
+          <span class="hidden text-zinc-600 sm:inline">/</span>
+          <h1
+            class="truncate font-display text-base font-bold tracking-tight text-white sm:text-lg"
+          >
+            {{ selectedCar().brand }} {{ selectedCar().name }}
+          </h1>
+        </div>
+
+        <p class="mt-0.5 truncate font-mono-num text-[11px] text-zinc-400 sm:text-xs">
+          @if (customImportedLabel()) {
+            <span>Imported File: {{ customImportedLabel() }}</span>
+          } @else {
+            <span>public/models/{{ selectedModelFilename() }} · {{ selectedModelSizeLabel() }} · glTF 2.0 · {{ wheelLayoutLabel() }}</span>
+          }
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        @if (!customImportedLabel()) {
+          <a
+            [href]="selectedModelUrl()"
+            [download]="selectedModelFilename()"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/18 px-3 py-2 font-display text-xs font-bold uppercase tracking-wider text-emerald-300 transition-colors hover:bg-emerald-500/28"
+          >
+            <mat-icon class="!text-base">download</mat-icon>
+            Download .GLB
+          </a>
+        }
+
+        <button
+          type="button"
+          [disabled]="exportBusy()"
+          (click)="downloadAll48Zip($event)"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-zinc-950 transition-colors hover:bg-amber-400 disabled:opacity-50"
+        >
+          <mat-icon class="!text-base">folder_zip</mat-icon>
+          Download All 48 ({{ totalArchiveMbLabel() }})
+        </button>
+
+        <button
+          type="button"
+          (click)="openGithubModal($event)"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#151926] px-3 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-amber-400/50"
+        >
+          <mat-icon class="!text-base">folder_code</mat-icon>
+          GitHub Files
+        </button>
+
+        <button
+          type="button"
+          (click)="toggleInspectParts($event)"
+          [class]="
+            inspectParts()
+              ? 'inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-500/20 px-2.5 py-2 text-xs font-semibold text-amber-300 transition-colors'
+              : 'inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#151926] px-2.5 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-white/30'
+          "
+        >
+          <mat-icon class="!text-base">layers</mat-icon>
+          <span class="hidden sm:inline">{{ inspectParts() ? 'Close Shell' : 'Inspect Parts' }}</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="triggerImportGlb($event)"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#151926] px-2.5 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-white/30"
+        >
+          <mat-icon class="!text-base">upload_file</mat-icon>
+          <span class="hidden sm:inline">Preview .GLB</span>
+        </button>
+
+        <button
+          type="button"
+          [attr.aria-label]="turntableSpin() ? 'Stop turntable rotation' : 'Rotate turntable'"
+          (click)="toggleTurntable($event)"
+          [class]="
+            turntableSpin()
+              ? 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-amber-400 bg-amber-500/20 text-amber-300'
+              : 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#151926] text-zinc-300 hover:border-white/30'
+          "
+        >
+          <mat-icon class="!text-lg">360</mat-icon>
+        </button>
+
+        <button
+          type="button"
+          aria-label="Reset 3D camera"
+          (click)="resetCamera($event)"
+          class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#151926] text-zinc-300 hover:border-white/30"
+        >
+          <mat-icon class="!text-lg">center_focus_strong</mat-icon>
+        </button>
+      </div>
+    </header>
+
+    <!-- ================= STATUS / PROGRESS TOAST ================= -->
+    <div class="flex flex-col items-start gap-2">
+      @if (batchProgress(); as prog) {
+        <div
+          class="pointer-events-auto rounded-lg border border-amber-500/40 bg-[#0d111a]/95 px-3.5 py-2 text-xs text-amber-200"
+        >
+          <span class="font-mono-num font-bold">
+            {{ prog.done }} / {{ prog.total }}
+          </span>
+          · {{ prog.label }}
+        </div>
+      } @else if (statusMessage(); as msg) {
+        <div
+          class="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#0d111a]/95 px-3.5 py-2 text-xs text-zinc-200"
+        >
+          <span>{{ msg }}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notice"
+            (click)="statusMessage.set(null)"
+            class="text-zinc-400 hover:text-white"
+          >
+            <mat-icon class="!text-sm">close</mat-icon>
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- ================= BOTTOM 48-VEHICLE .GLB FILE BROWSER ================= -->
+    <section
+      class="pointer-events-auto flex flex-col rounded-xl border border-white/10 bg-[#0c0f17]/95 shadow-md"
+    >
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 sm:px-4"
+      >
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
+          @for (cat of categories; track cat.id) {
+            <button
+              type="button"
+              (click)="setCategory(cat.id)"
+              [class]="
+                activeCategory() === cat.id
+                  ? 'shrink-0 rounded-md bg-amber-500 px-2.5 py-1 text-xs font-bold text-zinc-950'
+                  : 'shrink-0 rounded-md border border-white/10 bg-[#151926] px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-white/25'
+              "
+            >
+              {{ cat.label }}
+            </button>
+          }
+        </div>
+
+        <div class="flex items-center gap-2">
+          @if (!dockCollapsed()) {
+            <input
+              type="search"
+              aria-label="Search 48 vehicle GLB files"
+              placeholder="Search {{ filteredCars().length }} .glb files..."
+              [value]="searchQuery()"
+              (input)="onSearchInput($event)"
+              class="w-36 rounded-lg border border-white/15 bg-[#151926] px-2.5 py-1 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none sm:w-52"
+            />
+          }
+          <button
+            type="button"
+            (click)="toggleDockCollapsed($event)"
+            class="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#151926] px-2.5 py-1 text-xs text-zinc-300 hover:text-white"
+          >
+            <mat-icon class="!text-base">
+              {{ dockCollapsed() ? 'expand_less' : 'expand_more' }}
+            </mat-icon>
+            {{ dockCollapsed() ? 'Show Files' : 'Hide Files' }}
+          </button>
+        </div>
+      </div>
+
+      @if (!dockCollapsed()) {
+        <div class="p-3 sm:px-4 sm:py-3">
+          @if (filteredCars().length === 0) {
+            <p class="py-4 text-center text-xs text-zinc-400">
+              No .glb vehicle files match "{{ searchQuery() }}".
+            </p>
+          } @else {
+            <div
+              class="fleet-scroll flex gap-2.5 overflow-x-auto pb-1.5"
+              data-testid="fleet-list"
+            >
+              @for (car of filteredCars(); track car.id) {
+                <div
+                  [class]="
+                    selectedCar().id === car.id
+                      ? 'flex w-60 shrink-0 flex-col justify-between rounded-lg border border-amber-400 bg-amber-500/12 p-2.5 transition-colors'
+                      : 'flex w-60 shrink-0 flex-col justify-between rounded-lg border border-white/10 bg-[#141824] p-2.5 transition-colors hover:border-white/30'
+                  "
+                >
+                  <button
+                    type="button"
+                    (click)="selectCar(car)"
+                    class="w-full text-left focus:outline-none"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span
+                        class="truncate font-mono-num text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
+                      >
+                        {{ car.brand }}
+                      </span>
+                      <span
+                        class="h-2.5 w-2.5 shrink-0 rounded-sm border border-white/20"
+                        [style.background-color]="car.defaultPaint"
+                      ></span>
+                    </div>
+                    <p class="mt-0.5 truncate font-display text-sm font-bold text-white">
+                      {{ car.name }}
+                    </p>
+                    <p class="mt-0.5 truncate font-mono-num text-[10px] text-zinc-500">
+                      {{ modelFilename(car.id) }}
+                    </p>
+                  </button>
+
+                  <div class="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+                    <span class="truncate font-mono-num text-[11px] text-zinc-400">
+                      {{ modelSizeLabel(car.id) }}
+                      @if (car.wheelLayout !== '4w') {
+                        <span class="font-bold text-amber-400"> · 6W</span>
+                      }
+                    </span>
+                    <a
+                      [href]="modelUrl(car.id)"
+                      [download]="modelFilename(car.id)"
+                      [attr.aria-label]="'Download ' + car.brand + ' ' + car.name + ' .glb'"
+                      class="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-mono-num text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+                    >
+                      <mat-icon class="!text-xs">download</mat-icon>
+                      .GLB
+                    </a>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </section>
+  </div>
+
+  <!-- ================= GITHUB & REPOSITORY FILES MODAL ================= -->
+  @if (showGithubModal()) {
+    <div
+      class="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#06080d]/85 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="GitHub and .GLB Repository Files"
+    >
+      <div
+        class="w-full max-w-xl rounded-xl border border-white/15 bg-[#0e121b] p-5 shadow-md sm:p-6"
+      >
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <p class="font-mono-num text-xs font-semibold uppercase tracking-widest text-amber-400">
+              Repository Assets · GitHub Ready
+            </p>
+            <h2 class="mt-1 font-display text-xl font-bold text-white">
+              48 Standard glTF 2.0 (.GLB) Vehicle Files
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label="Close GitHub files dialog"
+            (click)="closeGithubModal($event)"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#151a26] text-zinc-300 hover:text-white"
+          >
+            <mat-icon class="!text-lg">close</mat-icon>
+          </button>
+        </div>
+
+        <div class="mt-4 grid grid-cols-3 gap-2.5">
+          <div class="rounded-lg border border-white/10 bg-[#151a26] p-3">
+            <span class="block font-mono-num text-[10px] uppercase text-zinc-400">
+              Folder Path
+            </span>
+            <span class="mt-1 block font-mono-num text-xs font-bold text-white">
+              public/models/
+            </span>
+          </div>
+          <div class="rounded-lg border border-white/10 bg-[#151a26] p-3">
+            <span class="block font-mono-num text-[10px] uppercase text-zinc-400">
+              Model Count
+            </span>
+            <span class="mt-1 block font-mono-num text-sm font-bold text-white">
+              48 .GLB Files
+            </span>
+          </div>
+          <div class="rounded-lg border border-white/10 bg-[#151a26] p-3">
+            <span class="block font-mono-num text-[10px] uppercase text-zinc-400">
+              Total Size
+            </span>
+            <span class="mt-1 block font-mono-num text-sm font-bold text-emerald-400">
+              {{ totalArchiveMbLabel() }}
+            </span>
+          </div>
+        </div>
+
+        <p class="mt-3 text-xs leading-relaxed text-zinc-300">
+          Every vehicle is saved as a clean standard binary glTF 2.0 file (<code class="text-amber-300">public/models/&lt;id&gt;.glb</code>) with zero proprietary or required extensions—compatible with Blender, Windows 3D Viewer, Unity, Godot, and Three.js. Exporting this repository to GitHub includes all 48 files directly.
+        </p>
+
+        <div class="mt-4 rounded-lg border border-white/10 bg-[#090c12] p-3">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="font-mono-num text-[11px] font-semibold text-zinc-400">
+              Three.js Loader Usage
+            </span>
+            <button
+              type="button"
+              (click)="copyThreeSnippet($event)"
+              class="inline-flex items-center gap-1 rounded border border-white/15 bg-[#151a26] px-2 py-0.5 font-mono-num text-[11px] text-zinc-200 hover:border-amber-400/50"
+            >
+              <mat-icon class="!text-xs">content_copy</mat-icon>
+              {{ copiedSnippet() ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <pre class="overflow-x-auto font-mono-num text-[11px] leading-relaxed text-zinc-300">{{ threeSnippet }}</pre>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <a
+            href="/models/manifest.json"
+            download="manifest.json"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#151a26] px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-white/30"
+          >
+            <mat-icon class="!text-base">data_object</mat-icon>
+            Download manifest.json
+          </a>
+
+          <button
+            type="button"
+            [disabled]="exportBusy()"
+            (click)="downloadAll48Zip($event)"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+          >
+            <mat-icon class="!text-base">folder_zip</mat-icon>
+            Download All 48 .GLB (ZIP)
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
